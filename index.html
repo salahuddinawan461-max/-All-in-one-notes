@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b5e20">
+<title>All-in-One Notes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--g:#1b5e20;--g2:#e8f5e9;--bg:#f4f7f4;--tx:#1b1b1b;--mut:#666}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Nastaliq Urdu",sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;z-index:5;background:var(--g);color:#fff;display:flex;align-items:center;gap:6px;padding:8px 10px;min-height:56px}
+header h1{font-size:17px;margin:0;flex:1;line-height:1.25}
+header button{background:transparent;border:0;color:#fff;font-size:22px;padding:6px 10px;border-radius:8px;cursor:pointer}
+.chip{background:#fff;color:var(--g);font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px}
+main{padding:12px;max-width:720px;margin:0 auto;padding-bottom:110px}
+.banner{background:var(--g2);border-radius:16px;text-align:center;padding:20px 12px;margin-bottom:14px}
+.banner .big{font-size:40px}
+.banner h2{margin:6px 0 0;font-size:22px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:#fff;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.14);cursor:pointer}
+.tile{padding:18px 8px;text-align:center}
+.tile .ic{font-size:50px}
+.tile b{display:block;font-size:18px;margin-top:4px}
+.tile small{color:var(--mut)}
+.list{display:flex;flex-direction:column;gap:8px}
+.row-card{display:flex;align-items:center;gap:12px;padding:14px}
+.row-card .ic{font-size:26px}
+.row-card .nm{flex:1;font-size:16px;word-break:break-word}
+.row-card .more{background:none;border:0;font-size:22px;padding:4px 10px;cursor:pointer}
+.crumb{font-size:13px;color:var(--mut);margin:0 2px 10px}
+.muted{color:var(--mut)}
+.center{text-align:center;padding:30px 12px}
+.fab{position:fixed;right:16px;bottom:18px;background:var(--g);color:#fff;border:0;border-radius:99px;padding:14px 20px;font-size:16px;font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.3);z-index:6;cursor:pointer}
+.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:15px;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.ghost{background:transparent;color:var(--g)}
+.btn.danger{background:#b3261e}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.box{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:380px}
+.box h3{margin:0 0 12px}
+.box input[type=text],.box input[type=email],.box input[type=password]{width:100%;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:10px;margin-bottom:10px}
+.box .row{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.box .menu{display:flex;flex-direction:column;gap:6px}
+.err{color:#b3261e;margin:0 0 8px;min-height:1em}
+.spin{width:34px;height:34px;border:4px solid #ddd;border-top-color:var(--g);border-radius:50%;animation:sp 1s linear infinite;margin:6px auto 12px}
+@keyframes sp{to{transform:rotate(360deg)}}
+progress{width:100%;height:14px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;max-width:90%}
+.viewer{position:fixed;inset:0;background:#555;z-index:15;display:flex;flex-direction:column}
+.vbar{background:var(--g);color:#fff;display:flex;align-items:center;gap:8px;padding:8px 10px;min-height:52px}
+.vbar button{background:transparent;border:0;color:#fff;font-size:15px;padding:8px 10px;cursor:pointer}
+.vtitle{flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pages{flex:1;overflow:auto;padding:8px;-webkit-overflow-scrolling:touch}
+.page{background:#fff;margin:0 auto 10px;max-width:900px}
+.page canvas{display:block}
+.viewer .center{color:#fff}
+#offline{display:none;background:#fff3cd;color:#664d03;text-align:center;font-size:13px;padding:4px}
+</style>
+</head>
+<body>
+<header id="top"></header>
+<div id="offline">You are offline. Saved notes still work.</div>
+<main id="app"></main>
+<div id="modal"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script type="module">
+import { firebaseConfig } from './firebase-config.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import {
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  collection, doc, query, where, onSnapshot, writeBatch, addDoc, updateDoc, deleteDoc, getDocs, getDoc
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
+  from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject }
+  from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
+
+// ---------------- constants (same as the Android app) ----------------
+const CLASSES = [
+  ['class9', '9th', 'Matric'],
+  ['class10', '10th', 'Matric'],
+  ['year1', 'First Year', 'Intermediate'],
+  ['year2', 'Second Year', 'Intermediate'],
+  ['guess', 'Guess Paper', 'Exam preparation'],
+];
+const DEFAULT_SUBJECTS = ['Math','Physics','Chemistry','Biology','Computer','Urdu','Islamiyat','English','Pak Studies'];
+const DEFAULT_OPTIONS = ['Short Q/A','Long Q/A','Derivations','Numericals','MCQs'];
+const CHAPTER_SLOTS = 10;
+
+// ---------------- tiny helpers ----------------
+const $ = s => document.querySelector(s);
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c);
+  return e;
+}
+function toast(msg) {
+  const t = h('div', { class: 'toast' }, msg);
+  document.body.append(t);
+  setTimeout(() => t.remove(), 3500);
+}
+function modal(build) {
+  return new Promise(resolve => {
+    const box = h('div', { class: 'box' });
+    const wrap = h('div', { class: 'overlay' }, box);
+    const close = v => { wrap.remove(); resolve(v); };
+    build(box, close);
+    $('#modal').append(wrap);
+  });
+}
+function promptText(title, initial = '', hint = '') {
+  return modal((box, close) => {
+    const inp = h('input', { type: 'text', value: initial, placeholder: hint, dir: 'auto' });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') close(inp.value.trim()); });
+    box.append(h('h3', {}, title), inp, h('div', { class: 'row' },
+      h('button', { class: 'btn ghost', onclick: () => close(null) }, 'Cancel'),
+      h('button', { class: 'btn', onclick: () => close(inp.value.trim()) }, 'Save')));
+    setTimeout(() => inp.focus(), 50);
+  });
+}
+function confirmBox(title, msg, label = 'Delete') {
+  return modal((box, close) => {
+    box.append(h('h3', {}, title), h('p', { dir: 'auto' }, msg), h('div', { class: 'row' },
+      h('button', { class: 'btn ghost', onclick: () => close(false) }, 'Cancel'),
+      h('button', { class: 'btn danger', onclick: () => close(true) }, label)));
+  });
+}
+async function busy(msg, job) {
+  const wrap = h('div', { class: 'overlay' }, h('div', { class: 'box center' }, h('div', { class: 'spin' }), h('div', {}, msg)));
+  $('#modal').append(wrap);
+  try { await job(); } catch (e) { console.error(e); toast('Error: ' + (e.message || e)); }
+  finally { wrap.remove(); }
+}
+function itemMenu(name) {
+  return modal((box, close) => {
+    box.append(h('h3', { dir: 'auto' }, name), h('div', { class: 'menu' },
+      h('button', { class: 'btn', onclick: () => close('rename') }, 'Rename'),
+      h('button', { class: 'btn danger', onclick: () => close('delete') }, 'Delete'),
+      h('button', { class: 'btn ghost', onclick: () => close(null) }, 'Cancel')));
+  });
+}
+
+// ---------------- state ----------------
+let db, auth, storage;
+let isAdmin = false;
+let stack = (history.state && history.state.stack) || [];
+let unsub = null;
+
+// ---------------- data operations ----------------
+function addOptions(batch, chapterId) {
+  DEFAULT_OPTIONS.forEach((name, i) =>
+    batch.set(doc(collection(db, 'categories')), { chapterId, name, order: i + 1 }));
+}
+async function addSubject(classId, name, order) {
+  const batch = writeBatch(db);
+  const sref = doc(collection(db, 'subjects'));
+  batch.set(sref, { classId, name, order });
+  for (let i = 1; i <= CHAPTER_SLOTS; i++) {
+    const cref = doc(collection(db, 'chapters'));
+    batch.set(cref, { subjectId: sref.id, name: 'Chapter ' + i, order: i });
+    addOptions(batch, cref.id);
+  }
+  await batch.commit();
+}
+async function addChapter(subjectId, name, order) {
+  const batch = writeBatch(db);
+  const cref = doc(collection(db, 'chapters'));
+  batch.set(cref, { subjectId, name, order });
+  addOptions(batch, cref.id);
+  await batch.commit();
+}
+async function addOption(chapterId, name, order) {
+  await addDoc(collection(db, 'categories'), { chapterId, name, order });
+}
+async function seedSubjects(classId) {
+  for (let i = 0; i < DEFAULT_SUBJECTS.length; i++) await addSubject(classId, DEFAULT_SUBJECTS[i], i + 1);
+}
+async function renameDoc(col, id, name) { await updateDoc(doc(db, col, id), { name }); }
+async function deletePdfDoc(d) {
+  const path = d.data().path;
+  if (path) { try { await deleteObject(ref(storage, path)); } catch (e) {} }
+  try { const c = await caches.open('pdf-cache-v1'); await c.delete(pdfKey({ path, id: d.id })); } catch (e) {}
+  await deleteDoc(d.ref);
+}
+async function deletePdf(p) { const d = await getDoc(doc(db, 'pdfs', p.id)); if (d.exists()) await deletePdfDoc(d); }
+async function deleteOption(id) {
+  const s = await getDocs(query(collection(db, 'pdfs'), where('categoryId', '==', id)));
+  for (const d of s.docs) await deletePdfDoc(d);
+  await deleteDoc(doc(db, 'categories', id));
+}
+async function deleteChapter(id) {
+  const s = await getDocs(query(collection(db, 'categories'), where('chapterId', '==', id)));
+  for (const d of s.docs) await deleteOption(d.id);
+  await deleteDoc(doc(db, 'chapters', id));
+}
+async function deleteSubject(id) {
+  const s = await getDocs(query(collection(db, 'chapters'), where('subjectId', '==', id)));
+  for (const d of s.docs) await deleteChapter(d.id);
+  await deleteDoc(doc(db, 'subjects', id));
+}
+async function uploadPdf(categoryId, file, onProgress) {
+  const path = `pdfs/${categoryId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.pdf`;
+  const r = ref(storage, path);
+  const task = uploadBytesResumable(r, file, { contentType: 'application/pdf' });
+  await new Promise((res, rej) => task.on('state_changed',
+    s => onProgress(s.totalBytes ? s.bytesTransferred / s.totalBytes : 0), rej, res));
+  const url = await getDownloadURL(r);
+  await addDoc(collection(db, 'pdfs'), {
+    categoryId, title: file.name.replace(/\.pdf$/i, ''), url, path, createdAt: Date.now()
+  });
+}
+
+// ---------------- navigation ----------------
+function go(newStack) {
+  stack = newStack;
+  history.pushState({ stack }, '');
+  render();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('popstate', e => {
+  closeViewer();
+  stack = (e.state && e.state.stack) || [];
+  render();
+});
+
+// ---------------- rendering ----------------
+function renderHeader() {
+  const hd = $('#top');
+  hd.replaceChildren();
+  if (stack.length) hd.append(h('button', { onclick: () => history.back(), 'aria-label': 'Back' }, '←'));
+  hd.append(h('h1', { dir: 'auto' }, stack.length ? stack[stack.length - 1].title : 'Notes by Sir Salahuddin Awan'));
+  if (isAdmin) hd.append(h('span', { class: 'chip' }, 'ADMIN'), h('button', { onclick: doLogout, title: 'Logout' }, '⎋'));
+  else hd.append(h('button', { onclick: loginBox, title: 'Admin login' }, '👤'));
+}
+
+function render() {
+  if (unsub) { unsub(); unsub = null; }
+  renderHeader();
+  const app = $('#app');
+  app.replaceChildren();
+  const L = stack.length;
+  if (L === 0) return renderHome(app);
+  const last = stack[L - 1];
+  app.append(h('div', { class: 'crumb', dir: 'auto' }, stack.map(s => s.title).join(' › ')));
+  if (L === 1) return listView(app, {
+    col: 'subjects', field: 'classId', pid: last.id, label: 'Subject', icon: '📁',
+    open: it => go([...stack, { id: it.id, title: it.name }]),
+    add: (n, o) => addSubject(last.id, n, o), del: it => deleteSubject(it.id),
+    seed: () => seedSubjects(last.id), seedLabel: 'Create default subjects',
+  });
+  if (L === 2) return listView(app, {
+    col: 'chapters', field: 'subjectId', pid: last.id, label: 'Chapter', icon: '📖',
+    defName: n => 'Chapter ' + n,
+    open: it => go([...stack, { id: it.id, title: it.name }]),
+    add: (n, o) => addChapter(last.id, n, o), del: it => deleteChapter(it.id),
+  });
+  if (L === 3) return listView(app, {
+    col: 'categories', field: 'chapterId', pid: last.id, label: 'Option', icon: '📂',
+    open: it => go([...stack, { id: it.id, title: it.name }]),
+    add: (n, o) => addOption(last.id, n, o), del: it => deleteOption(it.id),
+  });
+  return pdfView(app, last);
+}
+
+function renderHome(app) {
+  app.append(h('div', { class: 'banner' },
+    h('div', { class: 'big' }, '📚'),
+    h('h2', {}, 'All-in-One Notes'),
+    isAdmin ? h('div', { class: 'chip', style: 'display:inline-block;margin-top:8px;background:#1b5e20;color:#fff' }, 'ADMIN MODE') : null));
+  app.append(h('div', { class: 'grid' }, CLASSES.map(([id, name, sub]) =>
+    h('div', { class: 'card tile', onclick: () => go([{ id, title: name }]) },
+      h('div', { class: 'ic' }, '📁'), h('b', {}, name), h('small', {}, sub)))));
+}
+
+function errorBox(holder) {
+  holder.replaceChildren(h('p', { class: 'center muted' }, 'Could not load. Please connect to the internet once.'));
+}
+
+function listView(app, cfg) {
+  const holder = h('div', { class: 'list' });
+  app.append(holder);
+  let items = [];
+
+  const add = async () => {
+    const name = await promptText('Add ' + cfg.label, cfg.defName ? cfg.defName(items.length + 1) : '', cfg.label + ' name');
+    if (!name) return;
+    const order = items.length ? items[items.length - 1].order + 1 : 1;
+    await busy('Saving...', () => cfg.add(name, order));
+  };
+  const menu = async it => {
+    const a = await itemMenu(it.name);
+    if (a === 'rename') {
+      const name = await promptText('Rename ' + cfg.label, it.name);
+      if (name) await busy('Saving...', () => renameDoc(cfg.col, it.id, name));
+    } else if (a === 'delete') {
+      const ok = await confirmBox('Delete ' + cfg.label + '?',
+        `"${it.name}" and everything inside it (including uploaded PDFs) will be deleted permanently.`);
+      if (ok) await busy('Deleting...', () => cfg.del(it));
+    }
+  };
+  const draw = () => {
+    holder.replaceChildren();
+    if (!items.length) {
+      holder.append(h('div', { class: 'center muted' }, 'Nothing here yet.',
+        isAdmin && cfg.seed ? h('div', { style: 'margin-top:14px' },
+          h('button', { class: 'btn', onclick: () => busy('Creating defaults...', cfg.seed) }, cfg.seedLabel)) : null));
+      return;
+    }
+    for (const it of items) {
+      holder.append(h('div', { class: 'card row-card', onclick: () => cfg.open(it) },
+        h('span', { class: 'ic' }, cfg.icon),
+        h('span', { class: 'nm', dir: 'auto' }, it.name),
+        isAdmin
+          ? h('button', { class: 'more', onclick: e => { e.stopPropagation(); menu(it); } }, '⋮')
+          : h('span', { class: 'muted' }, '›')));
+    }
+  };
+  unsub = onSnapshot(
+    query(collection(db, cfg.col), where(cfg.field, '==', cfg.pid)),
+    snap => {
+      items = snap.docs.map(d => ({ id: d.id, name: d.data().name || '', order: d.data().order || 0 }))
+        .sort((a, b) => a.order - b.order);
+      draw();
+    },
+    () => errorBox(holder));
+  if (isAdmin) app.append(h('button', { class: 'fab', onclick: add }, '+ Add ' + cfg.label));
+}
+
+function pdfView(app, opt) {
+  const holder = h('div', { class: 'list' });
+  app.append(holder);
+  let items = [];
+  const menu = async p => {
+    const a = await itemMenu(p.title);
+    if (a === 'rename') {
+      const title = await promptText('Rename PDF', p.title);
+      if (title) await busy('Saving...', () => updateDoc(doc(db, 'pdfs', p.id), { title }));
+    } else if (a === 'delete') {
+      const ok = await confirmBox('Delete PDF?', `"${p.title}" will be deleted permanently.`);
+      if (ok) await busy('Deleting...', () => deletePdf(p));
+    }
+  };
+  const draw = () => {
+    holder.replaceChildren();
+    if (!items.length) {
+      holder.append(h('div', { class: 'center muted' }, isAdmin ? 'No PDF yet. Tap "Upload PDF".' : 'No PDF has been added here yet.'));
+      return;
+    }
+    for (const p of items) {
+      holder.append(h('div', { class: 'card row-card', onclick: () => openViewer(p) },
+        h('span', { class: 'ic' }, '📄'),
+        h('span', { class: 'nm', dir: 'auto' }, p.title),
+        isAdmin
+          ? h('button', { class: 'more', onclick: e => { e.stopPropagation(); menu(p); } }, '⋮')
+          : h('span', { class: 'muted' }, '›')));
+    }
+  };
+  unsub = onSnapshot(
+    query(collection(db, 'pdfs'), where('categoryId', '==', opt.id)),
+    snap => {
+      items = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      draw();
+    },
+    () => errorBox(holder));
+
+  if (isAdmin) {
+    const inp = h('input', { type: 'file', accept: 'application/pdf,.pdf', multiple: true, hidden: true });
+    inp.addEventListener('change', async () => {
+      const files = [...inp.files];
+      inp.value = '';
+      if (!files.length) return;
+      const label = h('div', {});
+      const bar = h('progress', { max: '1', value: '0' });
+      const wrap = h('div', { class: 'overlay' }, h('div', { class: 'box' }, h('h3', {}, 'Uploading PDF'), label, bar));
+      $('#modal').append(wrap);
+      try {
+        for (let i = 0; i < files.length; i++) {
+          label.textContent = `File ${i + 1} of ${files.length}: ${files[i].name}`;
+          bar.value = 0;
+          await uploadPdf(opt.id, files[i], p => { bar.value = p; });
+        }
+        toast('Upload complete.');
+      } catch (e) { console.error(e); toast('Upload failed: ' + (e.message || e)); }
+      finally { wrap.remove(); }
+    });
+    app.append(inp, h('button', { class: 'fab', onclick: () => inp.click() }, '⬆ Upload PDF'));
+  }
+}
+
+// ---------------- PDF viewer (works online and offline) ----------------
+function pdfKey(p) { return new Request(location.origin + '/__pdf__/' + encodeURIComponent(p.path || p.id)); }
+async function getPdfBytes(p) {
+  if (!('caches' in window)) { const r = await fetch(p.url); return r.arrayBuffer(); }
+  const cache = await caches.open('pdf-cache-v1');
+  const key = pdfKey(p);
+  let res = await cache.match(key);
+  if (!res) {
+    const r = await fetch(p.url);
+    if (!r.ok) throw new Error('Download failed (' + r.status + ')');
+    await cache.put(key, r.clone());
+    res = r;
+  }
+  return res.arrayBuffer();
+}
+function closeViewer() { const v = $('#viewer'); if (v) v.remove(); }
+
+function openViewer(p) {
+  history.pushState({ stack, viewer: 1 }, '');
+  const pages = h('div', { class: 'pages' });
+  const ov = h('div', { class: 'viewer', id: 'viewer' },
+    h('div', { class: 'vbar' },
+      h('button', { onclick: () => history.back() }, '← Back'),
+      h('span', { class: 'vtitle', dir: 'auto' }, p.title)),
+    pages);
+  document.body.append(ov);
+
+  async function load() {
+    pages.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spin' }), 'Loading PDF...'));
+    try {
+      const buf = await getPdfBytes(p);
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      pages.replaceChildren();
+      const cssW = Math.min(pages.clientWidth - 16, 900);
+      const first = await pdf.getPage(1);
+      const v1 = first.getViewport({ scale: 1 });
+      const estH = cssW * v1.height / v1.width;
+      const io = new IntersectionObserver(entries => {
+        for (const en of entries) {
+          if (en.isIntersecting && !en.target.dataset.done) { en.target.dataset.done = '1'; drawPage(en.target); }
+        }
+      }, { root: pages, rootMargin: '900px 0px' });
+      async function drawPage(el) {
+        const page = await pdf.getPage(+el.dataset.n);
+        const base = page.getViewport({ scale: 1 });
+        const scale = cssW / base.width;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const vp = page.getViewport({ scale: scale * dpr });
+        const c = document.createElement('canvas');
+        c.width = vp.width; c.height = vp.height;
+        c.style.width = cssW + 'px'; c.style.height = (vp.height / dpr) + 'px';
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        el.style.height = 'auto';
+        el.replaceChildren(c);
+      }
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const el = h('div', { class: 'page', 'data-n': String(i), style: `width:${cssW}px;height:${estH}px` });
+        pages.append(el);
+        io.observe(el);
+      }
+    } catch (e) {
+      console.error(e);
+      pages.replaceChildren(h('div', { class: 'center' },
+        h('p', {}, 'Could not open this PDF. Connect to the internet once to download it. After that it opens offline.'),
+        h('p', {}, h('button', { class: 'btn', onclick: load }, 'Retry')),
+        h('p', {}, h('a', { class: 'btn ghost', style: 'color:#fff', href: p.url, target: '_blank', rel: 'noopener' }, 'Open PDF in browser'))));
+    }
+  }
+  load();
+}
+
+// ---------------- admin login / logout ----------------
+function loginBox() {
+  modal((box, close) => {
+    const em = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'username' });
+    const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' });
+    const err = h('p', { class: 'err' });
+    const submit = async () => {
+      err.textContent = '';
+      try { await signInWithEmailAndPassword(auth, em.value.trim(), pw.value); close(true); }
+      catch (e) { err.textContent = 'Wrong email or password.'; }
+    };
+    pw.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+    box.append(h('h3', {}, 'Admin Login'), em, pw, err, h('div', { class: 'row' },
+      h('button', { class: 'btn ghost', onclick: () => close(false) }, 'Cancel'),
+      h('button', { class: 'btn', onclick: submit }, 'Login')));
+  });
+}
+async function doLogout() {
+  if (await confirmBox('Logout', 'Log out of admin mode?', 'Logout')) await signOut(auth);
+}
+
+// ---------------- start ----------------
+function setupMessage() {
+  $('#top').replaceChildren(h('h1', {}, 'All-in-One Notes'));
+  $('#app').replaceChildren(h('div', { class: 'center' },
+    h('h3', {}, 'Setup needed'),
+    h('p', {}, 'Open the file firebase-config.js and paste your Firebase settings in it.')));
+}
+
+const cfgMissing = !firebaseConfig.apiKey || String(firebaseConfig.apiKey).startsWith('PASTE');
+if (cfgMissing) {
+  setupMessage();
+} else {
+  const fbApp = initializeApp(firebaseConfig);
+  try {
+    db = initializeFirestore(fbApp, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  } catch (e) { db = getFirestore(fbApp); }
+  auth = getAuth(fbApp);
+  storage = getStorage(fbApp);
+  history.replaceState({ stack }, '');
+  onAuthStateChanged(auth, u => { isAdmin = !!u; render(); });
+  render();
+}
+
+// offline banner + service worker
+function netState() { $('#offline').style.display = navigator.onLine ? 'none' : 'block'; }
+window.addEventListener('online', netState);
+window.addEventListener('offline', netState);
+netState();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+</script>
+</body>
+</html>
